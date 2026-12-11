@@ -83,6 +83,167 @@ class EmployeePayrollDBServiceTest {
         assertEquals(service.readData().size(), totalEmployees);
     }
 
+
+    @Test
+    void givenNewEmployee_whenAdded_shouldMatchDatabase() {
+
+        EmployeePayrollDBService service =
+                new EmployeePayrollDBService();
+
+        String name = "UC7_Test_" +
+                java.util.UUID.randomUUID();
+
+        EmployeePayrollData employee =
+                service.addEmployee(
+                        name,
+                        "M",
+                        5000000.00,
+                        java.time.LocalDate.now());
+
+        assertTrue(employee.getId() > 0);
+
+        EmployeePayrollData databaseEmployee =
+                service.getEmployeeByName(name);
+
+        assertEquals(employee.getId(),
+                databaseEmployee.getId());
+
+        assertEquals(employee.getName(),
+                databaseEmployee.getName());
+
+        assertEquals(employee.getSalary(),
+                databaseEmployee.getSalary(), 0.001);
+    }
+
+
+    @Test
+    void givenNewEmployee_whenAddedWithPayroll_shouldCreateBothRecords()
+            throws Exception {
+
+        EmployeePayrollDBService service =
+                new EmployeePayrollDBService();
+
+        String name = "UC8_Test_" +
+                java.util.UUID.randomUUID();
+
+        EmployeePayrollData employee =
+                service.addEmployeeWithPayroll(
+                        name,
+                        "M",
+                        5000000.00,
+                        java.time.LocalDate.now());
+
+        assertTrue(employee.getId() > 0);
+
+        String sql =
+                "SELECT basic_pay, deductions, taxable_pay, " +
+                        "tax, net_pay FROM payroll_detail " +
+                        "WHERE employee_id = ?";
+
+        try (java.sql.Connection connection =
+                     DatabaseConnection.getConnection();
+
+             java.sql.PreparedStatement statement =
+                     connection.prepareStatement(sql)) {
+
+            statement.setInt(1, employee.getId());
+
+            try (java.sql.ResultSet result =
+                         statement.executeQuery()) {
+
+                assertTrue(result.next());
+
+                assertEquals(5000000.00,
+                        result.getDouble("basic_pay"), 0.01);
+
+                assertEquals(1000000.00,
+                        result.getDouble("deductions"), 0.01);
+
+                assertEquals(4000000.00,
+                        result.getDouble("taxable_pay"), 0.01);
+
+                assertEquals(400000.00,
+                        result.getDouble("tax"), 0.01);
+
+                assertEquals(4600000.00,
+                        result.getDouble("net_pay"), 0.01);
+            }
+        }
+    }
+
+
+    @Test
+    void givenEmployeeWithDepartments_shouldCreateAllRecords() {
+
+        EmployeePayrollDBService service =
+                new EmployeePayrollDBService();
+
+        String name = "UC9_Test_" +
+                java.util.UUID.randomUUID();
+
+        EmployeePayrollData employee =
+                service.addEmployeeWithDepartments(
+                        name,
+                        "F",
+                        5000000.00,
+                        java.time.LocalDate.now(),
+                        java.util.List.of("Sales", "Marketing"));
+
+        assertTrue(employee.getId() > 0);
+        assertEquals(2, employee.getDepartments().size());
+
+        String sql =
+                "SELECT COUNT(*) FROM employee_department " +
+                        "WHERE employee_id = ?";
+
+        try (java.sql.Connection connection =
+                     DatabaseConnection.getConnection();
+
+             java.sql.PreparedStatement statement =
+                     connection.prepareStatement(sql)) {
+
+            statement.setInt(1, employee.getId());
+
+            try (java.sql.ResultSet result =
+                         statement.executeQuery()) {
+
+                assertTrue(result.next());
+                assertEquals(2, result.getInt(1));
+            }
+
+        } catch (java.sql.SQLException e) {
+            fail("Database verification failed: " + e.getMessage());
+        }
+    }
+
+
+    @Test
+    void givenEmployeeWithDepartments_whenRetrieved_shouldLoadDepartments() {
+
+        EmployeePayrollDBService service =
+                new EmployeePayrollDBService();
+
+        String name = "UC9_Retrieve_" +
+                java.util.UUID.randomUUID();
+
+        EmployeePayrollData inserted =
+                service.addEmployeeWithDepartments(
+                        name,
+                        "F",
+                        5000000.00,
+                        java.time.LocalDate.now(),
+                        java.util.List.of("Sales", "Marketing")
+                );
+
+        EmployeePayrollData retrieved =
+                service.getEmployeeByName(name);
+
+        assertEquals(inserted.getId(), retrieved.getId());
+        assertTrue(retrieved.getDepartments().contains("Sales"));
+        assertTrue(retrieved.getDepartments().contains("Marketing"));
+        assertEquals(2, retrieved.getDepartments().size());
+    }
+
     @Test
     void givenTerisa_whenSalaryUpdated_shouldMatchDatabase() {
 
